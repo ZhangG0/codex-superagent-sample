@@ -5,6 +5,7 @@ import { randomBytes } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { Store, WorkflowError, type Row } from './store.ts';
 import { teamBoard,validateTeams,teamList,inputWorkflowEnabled } from './teams.ts';
+import { targetDetail } from './targets.ts';
 import { storagePaths } from './paths.ts';
 import { Runtime, type Config, type Transport } from './runtime.ts';
 export function loadConfig(path:string):Config {const raw=JSON.parse(readFileSync(path,'utf8')),base=dirname(resolve(path));const c={...raw,...storagePaths(raw,base)} as Config;
@@ -40,7 +41,7 @@ export function application(config:Config,transport?:Transport){const store=new 
    if(path==='/api/queue')return json(res,200,store.queue());
    if(path==='/api/events'){const after=Number(url.searchParams.get('after')||0);return json(res,200,store.all('SELECT * FROM events WHERE id>? ORDER BY id LIMIT 200',Number.isFinite(after)?after:0));}
    if(path==='/api/outbox')return json(res,200,store.all('SELECT * FROM outbox ORDER BY created_at DESC LIMIT 100'));
-   const match=path.match(/^\/api\/requirements\/([^/]+)$/);if(match)return json(res,200,{...store.detail(match[1]),usage:runtime.usage.summary(match[1])});
+   const match=path.match(/^\/api\/requirements\/([^/]+)$/);if(match)return json(res,200,{...targetDetail(store,config,match[1]),usage:runtime.usage.summary(match[1])});
   }
   if(req.method==='POST'){
    const input=await body(req);
