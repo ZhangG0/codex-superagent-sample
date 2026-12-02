@@ -20,22 +20,24 @@ class Suite(unittest.TestCase):
     for _,job in jobs:self.assertEqual(plistlib.loads(plistlib.dumps(job)),job)
     self.assertEqual(jobs[1][1]['ProgramArguments'][4],str(bridge/'config.json'))
 
- def test_package_excludes_tracked_private_material(self):
+ def test_package_excludes_private_material_in_single_repository(self):
   import zipfile,subprocess
   with tempfile.TemporaryDirectory() as d:
-   base=Path(d);root=base/'workflow';bridge=base/'feishu-codex-bridge'
-   for repo in (root,bridge):
-    repo.mkdir();subprocess.run(['git','init','-q',str(repo)],check=True)
-    for name in ('README.md','config.json','config.local.json','credentials.json','.env.secret','state.sqlite3','workflow.token'):(repo/name).write_text('fixture')
-    (repo/'var').mkdir();(repo/'var/private.txt').write_text('private')
-    subprocess.run(['git','-C',str(repo),'add','.'],check=True)
+   repo=Path(d);root=repo/'workflow';bridge=repo/'integrations/feishu';root.mkdir();bridge.mkdir(parents=True)
+   subprocess.run(['git','init','-q',str(repo)],check=True)
+   (repo/'manage.py').write_text('entry')
+   for part in (root,bridge):
+    for name in ('README.md','config.json','config.local.json','credentials.json','.env.secret','state.sqlite3','workflow.token'):(part/name).write_text('fixture')
+    (part/'var').mkdir();(part/'var/private.txt').write_text('private')
+   subprocess.run(['git','-C',str(repo),'add','.'],check=True)
    with patch.object(suite,'ROOT',root),patch.object(suite,'BRIDGE',bridge):
-    dest=base/'suite.zip';suite.package(dest)
-    with zipfile.ZipFile(dest) as z:self.assertEqual(set(z.namelist()),{'codex-workflow/workflow/README.md','codex-workflow/feishu-codex-bridge/README.md'})
+    dest=repo/'suite.zip';suite.package(dest)
+    with zipfile.ZipFile(dest) as z:self.assertEqual(set(z.namelist()),{'codex-superagent-sample/manage.py','codex-superagent-sample/workflow/README.md','codex-superagent-sample/integrations/feishu/README.md'})
 
- def test_published_layout_finds_sibling_bridge_and_embedded_skill(self):
+ def test_published_layout_uses_only_embedded_bridge(self):
+  import os
   with tempfile.TemporaryDirectory() as d:
-   repo=Path(d)/'codex-superagent-sample';root=repo/'workflow';root.mkdir(parents=True);(repo/'SKILL.md').write_text('skill')
+   repo=Path(d)/'renamed repository';root=repo/'workflow';root.mkdir(parents=True);(repo/'SKILL.md').write_text('skill')
    module=root/'suite.py';module.write_text(Path(suite.__file__).read_text())
    spec=importlib.util.spec_from_file_location('published_suite',module);published=importlib.util.module_from_spec(spec);spec.loader.exec_module(published)
-   self.assertEqual(published.BRIDGE,Path(d).resolve()/'feishu-codex-bridge');self.assertEqual(published.skill_source(),repo.resolve())
+   self.assertEqual(published.BRIDGE,repo.resolve()/'integrations/feishu');self.assertEqual(published.skill_source(),repo.resolve())

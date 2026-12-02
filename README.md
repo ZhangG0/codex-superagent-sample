@@ -18,32 +18,32 @@ You → Coordinator chat → Native Codex chat tools → Existing project chats
 
 ## Entry points and repository layout
 
-This repository includes the coordinator skill, the legacy dispatch ledger, and the local Workflow service with its React dashboard.
+This repository includes the coordinator skill, the legacy dispatch ledger, Workflow with its React dashboard, and the built-in Feishu input module in `integrations/feishu/`. One clone contains the complete system.
 
 | Entry | Use it for | Setup |
 | --- | --- | --- |
 | **Codex coordinator chat** | Submit requests and coordinate existing project chats with their context intact | Install [SKILL.md](SKILL.md) and configure the [Workflow service](workflow/README.md) |
 | **Local dashboard** | Inspect teams, task progress, evidence, archives, scheduling and workflow switches | Run the service in `workflow/`; open `http://127.0.0.1:4317/` |
-| **Feishu group bot** | Send a request by mentioning the bot and receive acknowledgement and results in the same group | Install the separate [feishu-codex-bridge](https://github.com/ZhangG0/feishu-codex-bridge) project |
+| **Feishu group bot** | Send a request by mentioning the bot and receive acknowledgement and results in the same group | Configure the built-in [Feishu input](integrations/feishu/README.md) |
 | **Legacy CLI** | Maintain existing dispatcher ledgers and integrations | Use root `dispatch.ts`; see [CLI usage](docs/usage.md) |
 
 The dashboard is an inspection and control surface. Requests arrive through Codex or Feishu. Workflow and the legacy dispatcher have separate ledgers; choose one route for each task to avoid duplicate dispatch.
 
 ### Start the Workflow service
 
-Node.js 24.12+ is required. From this repository:
+Node.js 24.12+, Python 3.10+ (3.12 recommended), and your own Codex login are required. From the repository root:
 
 ```sh
-cd workflow
-npm ci
-cp config.example.json config.local.json
-# Set your own coordinator, workers, verification chat and project permissions.
-npm start
+python3 manage.py install
+python3 manage.py init
+# Bind your own coordinator, execution chat and project using configure.
+python3 manage.py start
+python3 manage.py status
 ```
 
-Start in manual mode and confirm real chat identities before enabling automatic dispatch. The dashboard is local to your machine. SQLite and its authentication token use the platform user data directory by default; configuration, credentials and generated state stay outside Git.
+The unified manager installs dependencies and starts Workflow plus Feishu when configured. No second repository is required. Use `python3 manage.py restart` / `stop` for the entire suite. Follow the [quickstart](workflow/QUICKSTART.md) for chat bindings, local Feishu credentials and migration from the previous two-repository layout.
 
-For the Codex desktop queue adapter, clone [feishu-codex-bridge](https://github.com/ZhangG0/feishu-codex-bridge) beside this repository, or set `FEISHU_CODEX_BRIDGE_DIR` to its root. Configure its Python environment and `codex queue` transport before enabling execution. See the [Workflow guide](workflow/README.md) for adapter, token and team settings.
+Automatic dispatch is off in a fresh installation. The dashboard is local to your machine. Configuration, credentials and generated state stay outside Git.
 
 When a team's workflow is disabled, Bridge can route new Feishu messages directly to its bound Codex chat while the Workflow service is stopped. The main coordinator can still coordinate other chats. Keep Codex and Bridge running; restart Workflow to use its dashboard or change its settings.
 
@@ -76,7 +76,7 @@ A single chat handling occasional tasks may not justify the configuration and le
 
 ## Requirements
 
-- Node.js 24.12+ (24.x or newer) with built-in TypeScript and `node:sqlite`. No build step or runtime package installation is needed. The CLI targets macOS/Linux; native Windows support has not been verified.
+- Node.js 24.12+ and Python 3.10+ (3.12 recommended) for the unified system. `manage.py install` installs and builds its dependencies. Background service management is supported on macOS; Linux can run in the foreground. Native Windows support has not been verified. The legacy ledger CLI itself uses built-in TypeScript and `node:sqlite`.
 - Development checks require `npm ci`; the compatibility suite also requires Python 3.9+ to compare against the original implementation. Node 24 may emit an experimental SQLite warning on stderr; JSON results are written to stdout.
 - The full workflow requires a Codex host that exposes `list_threads`, `read_thread`, `send_message_to_thread`, and `wait_threads`. Installing the skill does **not** add these tools. Environments without them can still use the ledger and run tests.
 

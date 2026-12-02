@@ -11,7 +11,7 @@ parser = argparse.ArgumentParser()
 parser.add_argument('--destination', type=Path, required=True)
 args = parser.parse_args()
 base = Path(__file__).resolve().parent.parent
-source = base if (base / 'SKILL.md').exists() else base / 'dispatcher'
+source = base
 destination = args.destination.expanduser().resolve()
 if destination.name != 'codex-superagent-sample' or not (destination / 'SKILL.md').is_file():
     raise SystemExit('Expected an existing codex-superagent-sample skill')

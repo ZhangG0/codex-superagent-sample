@@ -3,8 +3,8 @@
 import argparse,http.cookiejar,json,os,plistlib,shutil,subprocess,sys,time,urllib.request,zipfile
 from pathlib import Path
 ROOT=Path(__file__).resolve().parent
-BRIDGE=(ROOT.parent.parent if (ROOT.parent/'SKILL.md').exists() else ROOT.parent)/'feishu-codex-bridge'
-def skill_source():return ROOT.parent if (ROOT.parent/'SKILL.md').exists() else ROOT.parent/'dispatcher'
+BRIDGE=ROOT.parent/'integrations/feishu'
+def skill_source():return ROOT.parent
 LABELS=('com.zeo.local-dev-workflow','com.zeo.feishu-codex-bridge')
 def run(args,**kwargs):return subprocess.run([str(x) for x in args],check=True,**kwargs)
 def write_json(path,data):
@@ -47,7 +47,7 @@ def install():
  if sys.version_info<(3,10):raise RuntimeError('安装依赖请使用 Python 3.10+（推荐3.12）。')
  node=shutil.which('node');npm=shutil.which('npm')
  if not node or not npm or tuple(map(int,subprocess.check_output([node,'-p','process.versions.node'],text=True).strip().split('.'))) < (24,12,0):raise RuntimeError('请先安装 Node.js 24.12+ 和 npm。')
- if not (BRIDGE/'requirements.txt').exists():raise RuntimeError('缺少同级 feishu-codex-bridge 源码。请使用完整分发包。')
+ if not (BRIDGE/'requirements.txt').exists():raise RuntimeError('缺少内置 integrations/feishu 模块。请使用完整主仓库。')
  run([sys.executable,'-m','venv',BRIDGE/'.venv']);run([python_bin(),'-m','pip','install','-r',BRIDGE/'requirements.txt'])
  run([npm,'ci'],cwd=ROOT);run([npm,'run','build'],cwd=ROOT)
  # Pin the CLI queue interface used by this release. It uses the user's local login.
@@ -166,23 +166,25 @@ def foreground():
 def package(destination):
  dest=Path(destination).expanduser().resolve();dest.parent.mkdir(parents=True,exist_ok=True)
  with zipfile.ZipFile(dest,'w',zipfile.ZIP_DEFLATED) as z:
-  for repo,component in ((ROOT,'workflow'),(BRIDGE,'feishu-codex-bridge'),(skill_source(),'dispatcher')):
-   if not repo.exists():continue
-   files=subprocess.check_output(['git','-C',repo,'ls-files','-z']).decode().split('\0')
-   for name in filter(None,files):
-    p=Path(name)
-    if any(x in ('.local','.venv','var','node_modules','.git','__pycache__') for x in p.parts) or p.name in ('config.json','config.local.json') or p.name.startswith('.env') or any(x in p.name.lower() for x in ('credentials','.sqlite','.pem','.key','.token')) or p.name=='com.zeo.feishu-codex-bridge.plist':continue
-    if component=='dispatcher' and not (name in ('SKILL.md','LICENSE') or name.startswith(('agents/','references/'))):continue
-    f=repo/p
-    if f.is_file() and not f.is_symlink():z.write(f,'codex-workflow/'+component+'/'+name)
+  repo=ROOT.parent
+  files=subprocess.check_output(['git','-C',repo,'ls-files','-z']).decode().split('\0')
+  for name in filter(None,files):
+   p=Path(name)
+   if any(x in ('.local','.venv','var','node_modules','.git','__pycache__','dist') for x in p.parts) or p.name in ('config.json','config.local.json') or p.name.startswith('.env') or any(x in p.name.lower() for x in ('credentials','.sqlite','.pem','.key','.token')) or p.name=='com.zeo.feishu-codex-bridge.plist':continue
+   f=repo/p
+   if f.is_file() and not f.is_symlink():z.write(f,'codex-superagent-sample/'+name)
  print('源码分发包（不含本机配置、运行数据和依赖）：'+str(dest))
 def main():
  p=argparse.ArgumentParser(description='统一管理本地Workflow和飞书入口');sub=p.add_subparsers(dest='command',required=True)
  for name in ('install','init','doctor','start','restart','stop','status','run','chats','feishu-setup','skill'):sub.add_parser(name)
  c=sub.add_parser('configure');c.add_argument('--project',required=True);c.add_argument('--project-root',required=True);c.add_argument('--entry-thread',required=True);c.add_argument('--worker-thread',required=True);c.add_argument('--group-id');c.add_argument('--bot-id');c.add_argument('--enable-execution',action='store_true')
+ m=sub.add_parser('migrate');m.add_argument('--legacy-workflow',required=True);m.add_argument('--legacy-bridge',required=True)
  b=sub.add_parser('package');b.add_argument('--output',required=True);a=p.parse_args()
  if a.command=='install':install()
  elif a.command=='init':init()
+ elif a.command=='migrate':
+  from migrate_local import migrate
+  migrate(Path(a.legacy_workflow),Path(a.legacy_bridge),ROOT,BRIDGE)
  elif a.command=='configure':configure(a)
  elif a.command=='doctor':return 0 if doctor() else 1
  elif a.command in ('start','restart'):return 0 if start(a.command=='restart') else 1

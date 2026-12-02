@@ -1,6 +1,6 @@
 import json,sys,tempfile,unittest
 from pathlib import Path
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]));sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'feishu-codex-bridge'))
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]));sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'integrations'/'feishu'))
 from recovery import inspect
 class Reader:
  def __init__(self,path,turns):self.path=path;self.page=turns

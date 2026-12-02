@@ -9,7 +9,7 @@ description: 协调 Codex 研发需求；将已授权需求登记到本地工作
 
 ## 选择一条状态路径
 
-先读当前工作区 README/AGENTS，发现本地工作流的 README、ENTRY 和 CLI 路径，以及本机配置。不要在技能中固定私人路径、聊天 ID 或凭据。
+先读当前工作区 README/AGENTS，发现本地工作流的 README、ENTRY 和 CLI 路径，以及本机配置。不要在技能中固定私人路径、聊天 ID 或凭据。当前整套系统由同一仓库提供：根目录 manage.py 管理服务，workflow/ 提供入口与调度，integrations/feishu/ 提供飞书通道；无需单独安装 Bridge 仓库。
 
 - 工作区声明新工作流服务时，以其数据库为本次任务的唯一状态来源，先读取项目的工作流 ENTRY。通过本机 CLI 检查 `/api/board`，读取已有需求、任务与执行记录后续接；使用本节流程。
 - 工作区仍使用旧 dispatcher 台账时，读取 [旧台账操作](references/legacy-dispatch.md)，沿用该任务的原 key、attempt、revision 和入口白名单。

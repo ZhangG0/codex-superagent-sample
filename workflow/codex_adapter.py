@@ -11,7 +11,7 @@ from pathlib import Path
 from urllib.request import Request, urlopen
 
 base = Path(__file__).resolve().parent
-root = Path(os.environ['FEISHU_CODEX_BRIDGE_DIR']).expanduser() if os.environ.get('FEISHU_CODEX_BRIDGE_DIR') else (base.parent.parent if (base.parent / 'SKILL.md').exists() else base.parent) / 'feishu-codex-bridge'
+root = Path(os.environ['FEISHU_CODEX_BRIDGE_DIR']).expanduser() if os.environ.get('FEISHU_CODEX_BRIDGE_DIR') else base.parent / 'integrations' / 'feishu'
 sys.path.insert(0, str(root))
 from bridge.codex import DesktopQueue, TurnEnded
 from result_mailbox import prepare, read_result

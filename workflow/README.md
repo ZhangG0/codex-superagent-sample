@@ -1,6 +1,6 @@
 # 本地研发工作流
 
-整套安装、启动、重启与迁移请见 [快速上手](QUICKSTART.md)。启用飞书后日常使用统一入口。
+飞书入口内置在同一仓库的 integrations/feishu，根目录统一使用 manage.py。整套安装、启动、重启与迁移请见 [快速上手](QUICKSTART.md)。启用飞书后日常使用统一入口。
 
 Node.js 24.12+，一个本地进程、一个 SQLite 数据库、一个 Dashboard。页面没有新需求输入框；Codex 主会话和飞书是输入渠道。主界面按原始消息、需求分析、拆分任务、分发执行、验证回收、结果通告横向展示，卡片对应一项需求。
 
@@ -47,7 +47,7 @@ API 的接收回执返回 message.requirement_id。重复 ID 相同内容返回�
 
 ```json
 {
-  "command": ["/absolute/path/feishu-codex-bridge/.venv/bin/python", "/absolute/path/workflow/codex_adapter.py"],
+  "command": ["/absolute/path/codex-superagent-sample/integrations/feishu/.venv/bin/python", "/absolute/path/workflow/codex_adapter.py"],
   "coordinator": {"key":"analysis","threadId":"VERIFIED_ANALYSIS_THREAD","projects":["demo"]},
   "workers": [{"key":"dev","threadId":"VERIFIED_WORKER_THREAD","projects":["demo"],"resources":["repo:demo"]}]
 }

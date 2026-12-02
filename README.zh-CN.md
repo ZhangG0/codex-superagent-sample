@@ -18,7 +18,21 @@
 
 ## 入口与模块
 
-本仓库已包含原 dispatcher 台账和 `workflow/` 工作流服务及 React 看板。Codex 主入口使用 [Skill](SKILL.md)，本地看板安装见 [Workflow 指南](workflow/README.md)，飞书群聊入口使用独立仓库 [feishu-codex-bridge](https://github.com/ZhangG0/feishu-codex-bridge)。团队关闭工作流时，Bridge 可以独立收发，主入口仍可协调其他聊天。
+本仓库已包含原 dispatcher 台账和 `workflow/` 工作流服务及 React 看板。Codex 主入口使用 [Skill](SKILL.md)，本地看板安装见 [Workflow 指南](workflow/README.md)，飞书群聊入口已内置在 [integrations/feishu](integrations/feishu/README.md)，不需要再克隆其他仓库。团队关闭工作流时，Bridge 可以独立收发，主入口仍可协调其他聊天。
+
+## 整套安装和启动
+
+安装 Node.js 24.12+、Python 3.10+（推荐 3.12），登录自己的 Codex。在仓库根目录执行：
+
+```sh
+python3 manage.py install
+python3 manage.py init
+# 按快速上手绑定项目、入口与执行聊天，可选接入飞书。
+python3 manage.py start
+python3 manage.py status
+```
+
+日常统一使用 `manage.py start/restart/stop/status`。新电脑安装、配置以及旧版迁移见 [快速上手](workflow/QUICKSTART.md)。初始自动执行默认关闭，本机配置、聊天数据和凭据不提交到仓库。
 
 ## 为什么使用它
 

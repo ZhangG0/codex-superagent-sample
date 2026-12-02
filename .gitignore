@@ -29,3 +29,7 @@ config/dispatcher.json
 /secrets/
 .venv/
 node_modules/
+
+# Bundled input module: configuration and conversation state stay local.
+/integrations/feishu/config.json
+/integrations/feishu/var/
