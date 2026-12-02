@@ -1,18 +1,22 @@
 # 本地研发工作流
 
+整套安装、启动、重启与迁移请见 [快速上手](QUICKSTART.md)。启用飞书后日常使用统一入口。
+
 Node.js 24.12+，一个本地进程、一个 SQLite 数据库、一个 Dashboard。页面没有新需求输入框；Codex 主会话和飞书是输入渠道。主界面按原始消息、需求分析、拆分任务、分发执行、验证回收、结果通告横向展示，卡片对应一项需求。
 
 ## 启动
 
 ```sh
 cd /absolute/path/utils/workflow
-cp config.example.json config.local.json
-node server.ts config.local.json
+python3 suite.py install  # 首次安装
+python3 suite.py init     # 首次创建本机配置，已有配置跳过
+python3 suite.py start
+python3 suite.py status
 ```
 
 访问 http://127.0.0.1:4317 。第一次启动在当前用户的数据目录创建 `workflow.sqlite3` 和 `workflow.token`，权限仅当前用户可读写。端口只绑定回环地址。网页使用同源 HttpOnly cookie，外部调用使用 token 文件。不要把 token 放在 URL 或提交到 Git。默认不自动执行、不创建会话、不发送外部通知。
 
-退出前台服务使用 Ctrl-C。启动过程用独占 PID 文件阻止同一数据库的第二个服务；死亡进程的旧文件经检查后清除。恢复时 prepared/running 进入 needs_review，保留占用，不自动重发。未确认退出的执行必须核对原始会话或进程。数据库 user_version 为 1；不要把旧 dispatcher/bridge 数据库直接当作本服务数据库。
+macOS 后台服务用 `python3 suite.py stop` 停止、`python3 suite.py restart` 整套重启。单独排查主服务时可运行 `node server.ts config.local.json`，退出前台服务使用 Ctrl-C。启动过程用独占 PID 文件阻止同一数据库的第二个服务；死亡进程的旧文件经检查后清除。恢复时 prepared/running 进入 needs_review，保留占用，不自动重发。未确认退出的执行必须核对原始会话或进程。数据库 user_version 为 1；不要把旧 dispatcher/bridge 数据库直接当作本服务数据库。
 
 ## Codex 主会话输入
 
@@ -57,7 +61,7 @@ API 的接收回执返回 message.requirement_id。重复 ID 相同内容返回�
 
 ## 飞书作为可选入口
 
-旧 bridge 默认行为不变。切换前先确认旧 jobs 没有 queued/running/needs_review，并停止旧服务再修改配置，避免双重消费。工作流开启时使用统一入口转发，关闭团队工作流后由 Bridge 直接处理；研发状态、任务、执行和结果通知在本服务数据库中管理。旧数据库仅保留历史及旧通知，不自动导入。
+旧 bridge 默认行为不变。切换前先确认旧 jobs 没有 queued/running/needs_review，并停止旧服务再修改配置，避免双重消费。新模式关闭旧 worker 和桌面回复监控，只有入口转发和旧通知发送器运行；研发状态、任务、执行和结果通知在本服务数据库中管理。旧数据库仅保留历史及旧通知，不自动导入。
 
 在 bridge 配置中增加：
 
@@ -66,7 +70,7 @@ API 的接收回执返回 message.requirement_id。重复 ID 相同内容返回�
   "workflow": {
     "enabled": true,
     "url": "http://127.0.0.1:4317",
-    "token_file": "/absolute/path/to/workflow.token",
+    "token_file": "../workflow/.local/workflow.token",
     "spool_directory": "var/workflow-ingress",
     "project_key": "demo"
   }
@@ -129,12 +133,27 @@ PLAYWRIGHT_MODULE=/absolute/path/to/playwright node tests/browser.ui.ts
 
 ## 项目级自动推进
 
-可选 automation 配置提供 projects 和 verifier。每个项目包含 root、authorization、allowedSources、resources、maxTasks、maxAttempts、authorizedAfter。它记录已有人类授权，仅对该授权时间之后、匹配来源和项目的工作生效，不由消息正文或模型输出改写。
+可选 automation 配置提供 projects 和 verifier。每个项目包含 root、authorization、allowedSources、resources、maxAttempts、authorizedAfter。它记录已有人类授权，仅对该授权时间之后、匹配来源和项目的工作生效，不由消息正文或模型输出改写。
 
 独立验证会话必须与开发会话分开。运行时在 runs 中记录 verify_task / verify_requirement，检查当前执行和需求 revision，验证结果也遵循暂停、恢复和待核对规则。全流程仍有明确停止点：有疑问、要求额外授权、资源越界、证据不足、返修达到上限、发送/执行不确定。停止原因显示在 Dashboard，并通过 outbox 发出需要处理的通知。
 
-Skill 源码位于 ../SKILL.md。安装更新工具 install-skill.py 会备份已有技能、保留个人元数据和旧调度参考；安装后不意味着自动监听所有 Codex 输入框。
+Skill 源码位于 ../dispatcher/SKILL.md。安装更新工具 install-skill.py 会备份已有技能、保留个人元数据和旧调度参考；安装后不意味着自动监听所有 Codex 输入框。
 
+## 当前 Echo 接入记录（2026-11-06）
+
+现有飞书群绑定保留，入口 project_key=echo。秘书承担分析与独立验证，产品、iOS、后端、视觉按职责分派，repo:echo 串行保护共享仓库。实际身份保存在私有 config.local.json，不写入技能。
+
+本地 workflow 由用户级 launchd com.zeo.local-dev-workflow 托管，运行配置位于 .local/com.zeo.local-dev-workflow.plist；没有安装为登录自动加载。飞书服务继续使用原 launchd 标签。配置和数据库切换前的备份保存在 .local/backups。
+
+旧 needs_review 消息先在新库按原来源保留并暂停；核实原聊天轮次已经结束，并获得用户停止旧任务的授权后，旧桥接记录标为 resolved，新需求记录标为 cancelled，历史保留，不重新执行原消息。仍有旧待核对任务时，桥接启动逐条核对本机 legacy_review_handoffs 对应的真实需求记录。
+
+适配器发送前只读检查目标最新轮次；未结束时返回 waiting，不提交新消息。同一个未提交 run 在会话空闲后继续，不生成新任务或重复派单。Dashboard 显示等待会话；已经提交但结果不确定仍走 needs_review，不能按 waiting 重试。
+
+本机桌面内置 CLI 0.165 不支持唤醒未加载会话。私有目录 .local/codex-cli 安装官方 @openai/codex@0.167.0，通过 .local/queue-command.json 使用 codex queue --resume；不替换桌面 App 或全局 CLI。视觉会话已通过只读握手验证自动唤醒。命令退出成功但出现无法 resume 的警告时，按状态不确定处理，不能盲目重新发送。
+
+真实飞书端到端验收需用户发送实际需求，核对 messages.source=feishu、source_message_id、原群、各阶段事件、实际执行与验证产物、outbox 的 sent 回执。服务启动、绑定完成和合成测试通过均不代表该验收已完成。
+
+2026-11-06 已完成一条真实只读需求的全流程验收，包含自动返修与原飞书结果通告，详见 [验收记录](ACCEPTANCE.md)。
 
 ## 消息归属与聊天结果（2026-11-06）
 
@@ -193,18 +212,37 @@ Header 可在全部团队与指定团队之间切换，需求、待归属消息�
 
 看板源码位于 frontend/src，使用 React + TypeScript、shadcn/ui（Radix 版本）和 Tailwind CSS。shadcn 组件来自官方 new-york 注册表，源码保留在 frontend/src/components/ui，按项目需要维护；参见 https://ui.shadcn.com/docs 。
 
-首次安装运行 npm install；npm start 会先构建前端再启动本地服务。单独运行 npm run build 输出 frontend/dist，服务默认从该目录提供静态资源。修改前端后重新构建并刷新浏览器；修改服务端后另需安全重启服务。直接通过 launchd 启动 Node 前须先完成构建。npm run typecheck 同时检查前后端，npm test 先构建再运行后端测试。页面入口仍为 http://127.0.0.1:4317，不增加第二个前端常驻进程。
+日常整套启动用 `python3 suite.py start`。单独开发主服务时，首次安装运行 npm install；npm start 会先构建前端再启动主服务（不管理飞书入口）。单独运行 npm run build 输出 frontend/dist，服务默认从该目录提供静态资源。修改前端后重新构建并刷新浏览器；修改服务端后另需安全重启服务。直接通过 launchd 启动 Node 前须先完成构建。npm run typecheck 同时检查前后端，npm test 先构建再运行后端测试。页面入口仍为 http://127.0.0.1:4317，不增加第二个前端常驻进程。
 
 团队选择、双调度开关、需求详情、分析与计划编辑、验收返修、消息归属、通知重试及 token 用量由 React 组件管理。弹窗支持 Escape、背景关闭和焦点恢复；自动刷新保留展开状态、滚动位置及未提交输入。Radix 动态滚动锁样式通过每次 HTML 响应生成的 CSP nonce 授权，不开放 unsafe-inline。
 
 
 ## 按团队关闭工作流
 
-选择团队后，header 的“关闭工作流 / 启用工作流”独立于全局和团队调度暂停。状态保存在 scheduler_controls 的 workflow:TEAM 项；默认开启，关闭不会清空已有记录、释放正在执行的资源或改写原暂停状态。关闭时阻止该团队的新登记、归属识别、分析、执行和验证领取，已派发结果及通知继续回收。Bridge 读取共享台账的团队开关，关闭时直接向绑定的 Codex 聊天派发，Workflow 服务可以停止。已登记任务保留，不重复派发。
+选择团队后，header 的“关闭工作流 / 启用工作流”独立于全局和团队调度暂停。状态保存在 scheduler_controls 的 workflow:TEAM 项；默认开启，关闭不会清空已有记录、释放正在执行的资源或改写原暂停状态。关闭时阻止该团队的新登记、归属识别、分析、执行和验证领取，已派发结果及通知继续回收。飞书请求返回 409，入口缓冲保留，恢复工作流后处理，不静默丢弃或切换到旧 worker。
 
 主入口仍可在用户授权范围内使用原生跨聊天工具直接协调。说“这次不用工作流”只影响本次新需求，不改变团队长期模式，也不能重复派发已有工作流任务。POST /api/messages 可对新的 codex 请求带 workflow:false，返回 mode:direct、registered:false，不创建需求；已有消息重试仍返回原登记回执。团队开关接口为 POST /api/teams/TEAM/workflow，正文 {"enabled":false}；GET /api/board 返回 teams[].workflowEnabled。团队映射仅为本机应用约束，不提供强身份认证隔离。
 
+## 取消并归档及占用核对
 
-## 外部入口与目录
+详情提供「取消并归档」及二次确认。请求持久保存并先暂停后续派发；无未确认执行时取消剩余任务并归档，有未确认执行时保留资源锁。后台每 30 秒只读核对原窗口与原始日志；只有对应原轮次的明确结束记录才能释放占用。读取失败、找不到轮次或仍在执行均继续保留占用，不重发任务、不恢复窗口、不强行中断。已登记为 waiting 的未提交执行可安全撤销。原执行正在由当前适配器回收时优先等待该回收完成。归档不回滚文件，保留历史、产物与 token 用量。
 
-飞书入口由独立项目 [feishu-codex-bridge](https://github.com/ZhangG0/feishu-codex-bridge) 提供。Codex 桌面队列适配器复用 Bridge 的队列客户端；将其克隆到主仓库旁边，或设置 FEISHU_CODEX_BRIDGE_DIR 指向 Bridge 根目录。使用自定义数据目录时，两个进程应使用相同的 WORKFLOW_DATA_DIR；自定义数据库路径通过 Bridge 的 workflow.mode_database 对齐。
+被资源占用阻塞的卡片显示「等待资源」和占用需求，详情列出需求、子任务、窗口、资源与占用时间，可跳到占用任务并点击「核对执行状态」。核对本身是只读操作；要释放已结束的旧任务占用，可在旧任务提交取消并归档请求。尚不提供忽略证据的强制解锁按钮。数据库 v5 增加 cancel_requested_at 字段，重启后取消请求继续有效。
+
+## 恢复出口补充（2026-11-19）
+
+已结束的执行可以点击“回收已保存的结果”：必须同时核对原轮次的终态和有效结构化回传，沿用原执行记录回收，不重发任务。无回传或无法证明结束时仍保留待核对。
+
+已请求取消但原轮次无法定位的需求，可点击“人工确认停止并取消”，逐一核对全部原窗口，勾选确认并填写核对说明。服务器拒绝仍处于 prepared/running 或仍由本机适配器回收的执行；人工确认仅将不确定执行记为取消并释放资源，不记为成功、不回滚文件。所有人工确认保留审计记录。
+
+流程检查、修复与保留边界详见 [全流程检查报告](FLOW-AUDIT-2026-11-19.md)。
+
+后台协议按 invocation_id 限定作用域，消息识别、执行、验证只限制本次派发，不作为聊天永久禁令；后续独立人类授权按当前规则处理。当前服务每次派发都会新启动配置中的适配器进程，适配器文本更新对后续派发生效，无需重启正在工作的服务。旧历史消息不改写。
+
+## 数量限制及团队阻塞提醒（2026-11-23）
+
+自动审批不再用 maxTasks 拦截计划；旧配置中的该字段兼容但不再生效。任务仍须有明确交付与验收、合法依赖、匹配执行窗口，并通过授权、来源和资源范围校验。输入结构仍限制单次计划为 1–50 项。旧版“数量或资源超范围”阻塞仅在当前资源全部合法时重新核验，未确认问题和权限限制不能被绕过。
+
+attention 和 unblocked 通知除原入口外，会发送到所属已接入团队的 Feishu entries。团队归属同时匹配项目和真实入口，不按项目名向所有群广播；没有飞书绑定时不猜群。内容包含需求标题、编号、原因和处理提示，相同原因按需求/渠道去重，不同原因单独提醒；飞书入口与团队路由指向同一群时仅发一次。通知失败由原 outbox 重试，不重新执行研发。
+
+已有 blocked 需求会补建缺失的团队提醒；待核对占用以及超过五分钟的窗口/资源等待也会提醒，正常短时排队不刷屏。旧版数量阻塞解除时发送恢复通知。需要配置 notifications.command 和服务的飞书凭据环境，凭据不进入通知正文。

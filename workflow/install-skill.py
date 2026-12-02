@@ -10,7 +10,8 @@ from pathlib import Path
 parser = argparse.ArgumentParser()
 parser.add_argument('--destination', type=Path, required=True)
 args = parser.parse_args()
-source = Path(__file__).resolve().parents[1]
+base = Path(__file__).resolve().parent.parent
+source = base if (base / 'SKILL.md').exists() else base / 'dispatcher'
 destination = args.destination.expanduser().resolve()
 if destination.name != 'codex-superagent-sample' or not (destination / 'SKILL.md').is_file():
     raise SystemExit('Expected an existing codex-superagent-sample skill')

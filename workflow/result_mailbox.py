@@ -16,7 +16,7 @@ def validate(kind, result):
     if not isinstance(result, dict):
         raise ValueError('Result must be an object')
     if kind == 'intake':
-        if result.get('intent') not in ('ignore','new','followup','clarify') or not isinstance(result.get('reason'), str) or not result['reason'].strip():
+        if result.get('intent') not in ('ignore','new','followup','clarify','confirm','recheck') or not isinstance(result.get('reason'), str) or not result['reason'].strip():
             raise ValueError('Intake intent and reason required')
         return result
     if kind == 'execute':

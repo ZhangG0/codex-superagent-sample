@@ -3,6 +3,7 @@ PRAGMA journal_mode=WAL;
 PRAGMA busy_timeout=5000;
 -- 研发需求及当前分析、计划与验收阶段
 CREATE TABLE IF NOT EXISTS requirements (
+ cancel_requested_at INTEGER,
  archived_at INTEGER,
  -- 记录主键
  id TEXT PRIMARY KEY,
@@ -287,7 +288,7 @@ CREATE TABLE IF NOT EXISTS schema_comments (
  comment TEXT NOT NULL,
  PRIMARY KEY(table_name,column_name)
 );
-PRAGMA user_version=4;
+PRAGMA user_version=5;
 
 -- 字典与源码同步更新；不更改业务字段或时间值。
 INSERT INTO schema_comments(table_name,column_name,comment) VALUES('requirements','','研发需求及当前分析、计划与验收阶段') ON CONFLICT(table_name,column_name) DO UPDATE SET comment=excluded.comment;
@@ -438,3 +439,100 @@ INSERT INTO schema_comments VALUES('scheduler_controls','updated_at','最后修�
 INSERT INTO schema_comments VALUES('scheduler_controls','scope','global 全局调度、team:团队 调度暂停、workflow:团队 工作流开关；互相独立') ON CONFLICT(table_name,column_name) DO UPDATE SET comment=excluded.comment;
 
 INSERT INTO schema_comments VALUES('requirements','archived_at','归档时间，Unix 毫秒时间戳；NULL 表示未归档') ON CONFLICT(table_name,column_name) DO UPDATE SET comment=excluded.comment;
+
+INSERT INTO schema_comments VALUES('requirements','cancel_requested_at','取消并归档请求时间，存在未确认执行时保留占用等待核对') ON CONFLICT(table_name,column_name) DO UPDATE SET comment=excluded.comment;
+
+-- 人工确认问题及其原执行绑定，回答不会直接通过验收
+CREATE TABLE IF NOT EXISTS confirmations (
+ id TEXT PRIMARY KEY,
+ requirement_id TEXT NOT NULL REFERENCES requirements(id),
+ run_id TEXT NOT NULL REFERENCES runs(id),
+ revision INTEGER NOT NULL,
+ question TEXT NOT NULL,
+ context TEXT NOT NULL,
+ recommendation TEXT NOT NULL,
+ options_json TEXT NOT NULL DEFAULT '[]',
+ answer TEXT,
+ state TEXT NOT NULL DEFAULT 'pending',
+ created_at INTEGER NOT NULL,
+ answered_at INTEGER
+);
+INSERT OR IGNORE INTO schema_comments VALUES('confirmations','','需求人工确认问题');
+INSERT OR IGNORE INTO schema_comments VALUES('confirmations','id','问题主键');
+INSERT OR IGNORE INTO schema_comments VALUES('confirmations','requirement_id','关联需求');
+INSERT OR IGNORE INTO schema_comments VALUES('confirmations','run_id','提出问题的原执行');
+INSERT OR IGNORE INTO schema_comments VALUES('confirmations','revision','需求版本');
+INSERT OR IGNORE INTO schema_comments VALUES('confirmations','question','需要用户决定的问题');
+INSERT OR IGNORE INTO schema_comments VALUES('confirmations','context','已经确认的边界与依据');
+INSERT OR IGNORE INTO schema_comments VALUES('confirmations','recommendation','未确认的建议');
+INSERT OR IGNORE INTO schema_comments VALUES('confirmations','options_json','可选答案数组');
+INSERT OR IGNORE INTO schema_comments VALUES('confirmations','answer','用户明确回答');
+INSERT OR IGNORE INTO schema_comments VALUES('confirmations','state','pending或answered');
+INSERT OR IGNORE INTO schema_comments VALUES('confirmations','created_at','创建时间毫秒');
+INSERT OR IGNORE INTO schema_comments VALUES('confirmations','answered_at','回答时间毫秒');
+
+-- 已发送通知的外部消息身份，用于核对引用回复的原需求
+CREATE TABLE IF NOT EXISTS notification_receipts (
+ source TEXT NOT NULL,
+ conversation_id TEXT NOT NULL,
+ message_id TEXT NOT NULL,
+ outbox_id TEXT NOT NULL REFERENCES outbox(id),
+ PRIMARY KEY(source,conversation_id,message_id)
+);
+INSERT OR IGNORE INTO schema_comments VALUES('notification_receipts','','已送达通知的外部消息回执');
+INSERT OR IGNORE INTO schema_comments VALUES('notification_receipts','source','来源渠道');
+INSERT OR IGNORE INTO schema_comments VALUES('notification_receipts','conversation_id','通知所属聊天');
+INSERT OR IGNORE INTO schema_comments VALUES('notification_receipts','message_id','渠道消息身份');
+INSERT OR IGNORE INTO schema_comments VALUES('notification_receipts','outbox_id','关联统一回复箱');
+
+-- 需求统一交付分支与实际工作树绑定
+CREATE TABLE IF NOT EXISTS requirement_integrations (
+ requirement_id TEXT PRIMARY KEY REFERENCES requirements(id),
+ project_root TEXT NOT NULL,
+ branch TEXT NOT NULL,
+ worktree TEXT NOT NULL,
+ base_commit TEXT NOT NULL,
+ head_commit TEXT NOT NULL,
+ state TEXT NOT NULL,
+ sources_json TEXT NOT NULL DEFAULT '[]',
+ updated_at INTEGER NOT NULL
+);
+INSERT OR IGNORE INTO schema_comments VALUES('requirement_integrations','','需求统一交付分支');
+INSERT OR IGNORE INTO schema_comments VALUES('requirement_integrations','requirement_id','关联需求');
+INSERT OR IGNORE INTO schema_comments VALUES('requirement_integrations','project_root','已授权项目根目录');
+INSERT OR IGNORE INTO schema_comments VALUES('requirement_integrations','branch','唯一需求分支');
+INSERT OR IGNORE INTO schema_comments VALUES('requirement_integrations','worktree','需求集成工作树');
+INSERT OR IGNORE INTO schema_comments VALUES('requirement_integrations','base_commit','固定创建基线');
+INSERT OR IGNORE INTO schema_comments VALUES('requirement_integrations','head_commit','最近核对的提交');
+INSERT OR IGNORE INTO schema_comments VALUES('requirement_integrations','state','preparing或ready');
+INSERT OR IGNORE INTO schema_comments VALUES('requirement_integrations','sources_json','已汇总来源提交及任务证据');
+INSERT OR IGNORE INTO schema_comments VALUES('requirement_integrations','updated_at','更新时间毫秒');
+
+-- 明确额度失败后的有限次数自动续接，保留工作树指纹
+CREATE TABLE IF NOT EXISTS quota_resumes(run_id TEXT PRIMARY KEY REFERENCES runs(id),requirement_id TEXT NOT NULL REFERENCES requirements(id),retry_at INTEGER NOT NULL,status TEXT NOT NULL,attempts INTEGER NOT NULL,fingerprint TEXT NOT NULL,message TEXT NOT NULL);
+INSERT OR IGNORE INTO schema_comments VALUES('quota_resumes','','额度续接安排');
+INSERT OR IGNORE INTO schema_comments VALUES('quota_resumes','run_id','额度中断原执行');
+INSERT OR IGNORE INTO schema_comments VALUES('quota_resumes','requirement_id','关联需求');
+INSERT OR IGNORE INTO schema_comments VALUES('quota_resumes','retry_at','下次自动尝试时间毫秒');
+INSERT OR IGNORE INTO schema_comments VALUES('quota_resumes','status','waiting/consumed/exhausted/changed/cancelled');
+INSERT OR IGNORE INTO schema_comments VALUES('quota_resumes','attempts','已有额度续接次数');
+INSERT OR IGNORE INTO schema_comments VALUES('quota_resumes','fingerprint','工作树内容指纹');
+INSERT OR IGNORE INTO schema_comments VALUES('quota_resumes','message','额度错误说明');
+
+CREATE TABLE IF NOT EXISTS requirement_routing(id INTEGER PRIMARY KEY AUTOINCREMENT,requirement_id TEXT NOT NULL REFERENCES requirements(id),requirement_revision INTEGER NOT NULL,mode TEXT NOT NULL CHECK(mode IN ('quick','standard')),task_type TEXT NOT NULL,reason TEXT NOT NULL,risk_flags_json TEXT NOT NULL,source TEXT NOT NULL,created_at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS routing_requirement ON requirement_routing(requirement_id,id);
+INSERT OR IGNORE INTO schema_comments VALUES('requirement_routing','','需求执行模式及任务分类选择历史');
+INSERT OR IGNORE INTO schema_comments VALUES('requirement_routing','id','分类决策记录主键');
+INSERT OR IGNORE INTO schema_comments VALUES('requirement_routing','requirement_id','关联需求');
+INSERT OR IGNORE INTO schema_comments VALUES('requirement_routing','requirement_revision','作出决策时的需求版本');
+INSERT OR IGNORE INTO schema_comments VALUES('requirement_routing','mode','quick快速或standard标准');
+INSERT OR IGNORE INTO schema_comments VALUES('requirement_routing','task_type','稳定任务类型代码');
+INSERT OR IGNORE INTO schema_comments VALUES('requirement_routing','reason','选择模式或升级的具体理由');
+INSERT OR IGNORE INTO schema_comments VALUES('requirement_routing','risk_flags_json','风险标记数组');
+INSERT OR IGNORE INTO schema_comments VALUES('requirement_routing','source','analysis分析选择或safety_escalation安全升级');
+INSERT OR IGNORE INTO schema_comments VALUES('requirement_routing','created_at','决策时间毫秒');
+
+CREATE TABLE IF NOT EXISTS deleted_message_keys(key_hash TEXT PRIMARY KEY,deleted_at INTEGER NOT NULL);
+INSERT OR IGNORE INTO schema_comments VALUES('deleted_message_keys','','已删消息的最小去重凭据，不存消息内容');
+INSERT OR IGNORE INTO schema_comments VALUES('deleted_message_keys','key_hash','原渠道聊天消息标识的SHA256，防止重放重建需求');
+INSERT OR IGNORE INTO schema_comments VALUES('deleted_message_keys','deleted_at','删除时间毫秒');
